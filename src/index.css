@@ -3,7 +3,7 @@
 
 @layer base {
   :root {
-    --font-display: "Outfit", system-ui, -apple-system, sans-serif;
+    --font-display: "Barlow Condensed", system-ui, -apple-system, sans-serif;
     --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   }
@@ -14,12 +14,13 @@
     height: 100%;
     font-family: var(--font-sans);
     background-color: transparent;
-    color: #f3f4f6;
+    color: #ece8e1;
   }
 }
 
 .font-display {
   font-family: var(--font-display);
+  letter-spacing: 0.03em;
 }
 
 .font-mono-tabular {
@@ -27,10 +28,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom thin tactical scrollbar */
+/* Valorant tactical scrollbar */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 
 ::-webkit-scrollbar-track {
@@ -38,10 +39,10 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.22);
-  border-radius: 3px;
+  background: rgba(236, 232, 225, 0.18);
+  border-radius: 1px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.38);
+  background: rgba(255, 70, 85, 0.55);
 }

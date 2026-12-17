@@ -4,7 +4,6 @@ import {
   DEFAULT_SETTINGS,
   type AppSettings,
   type ConnectionStatus,
-  type GameChatMessage,
   type MatchStatePayload,
 } from '../types/valorant';
 
@@ -14,10 +13,30 @@ export function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
+function normalizeSettings(raw: Partial<AppSettings> | null | undefined): AppSettings {
+  const opacity =
+    typeof raw?.overlayOpacity === 'number'
+      ? Math.min(1, Math.max(0.5, raw.overlayOpacity))
+      : DEFAULT_SETTINGS.overlayOpacity;
+  const language = raw?.language === 'en' ? 'en' : 'es';
+
+  return {
+    ...DEFAULT_SETTINGS,
+    ...raw,
+    language,
+    overlayOpacity: opacity,
+    columns: {
+      ...DEFAULT_SETTINGS.columns,
+      ...(raw?.columns ?? {}),
+    },
+  };
+}
+
 export async function loadAppSettings(): Promise<AppSettings> {
   if (isTauriRuntime()) {
     try {
-      return await invoke<AppSettings>('get_settings');
+      const loaded = await invoke<Partial<AppSettings>>('get_settings');
+      return normalizeSettings(loaded);
     } catch {
       return DEFAULT_SETTINGS;
     }
@@ -25,18 +44,19 @@ export async function loadAppSettings(): Promise<AppSettings> {
   try {
     const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
     if (!raw) return DEFAULT_SETTINGS;
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    return normalizeSettings(JSON.parse(raw) as Partial<AppSettings>);
   } catch {
     return DEFAULT_SETTINGS;
   }
 }
 
 export async function saveAppSettings(settings: AppSettings): Promise<AppSettings> {
+  const normalized = normalizeSettings(settings);
   if (isTauriRuntime()) {
-    return await invoke<AppSettings>('update_settings', { newSettings: settings });
+    return await invoke<AppSettings>('update_settings', { newSettings: normalized });
   }
-  localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
-  return settings;
+  localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(normalized));
+  return normalized;
 }
 
 export async function fetchMatchState(): Promise<MatchStatePayload | null> {
@@ -82,7 +102,6 @@ export async function resolveCachedImageUrl(url: string): Promise<string> {
 export async function subscribeTauriEvents(handlers: {
   onMatchState: (payload: MatchStatePayload) => void;
   onConnectionStatus: (status: ConnectionStatus) => void;
-  onChatMessage: (msg: GameChatMessage) => void;
 }): Promise<() => void> {
   if (!isTauriRuntime()) {
     return () => {};
@@ -97,11 +116,6 @@ export async function subscribeTauriEvents(handlers: {
   unlisteners.push(
     await listen<ConnectionStatus>('connection-status', (e) => {
       handlers.onConnectionStatus(e.payload);
-    })
-  );
-  unlisteners.push(
-    await listen<GameChatMessage>('game-chat-message', (e) => {
-      handlers.onChatMessage(e.payload);
     })
   );
 

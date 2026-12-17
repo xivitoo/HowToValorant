@@ -21,8 +21,6 @@ export interface PlayerRow {
   puuid: string;
   name: string;
   displayName: string;
-  incognito: boolean;
-  hideLevel: boolean;
   isSelf: boolean;
   isAllyParty: boolean;
   partyGroup: number;
@@ -77,18 +75,6 @@ export interface MatchStatePayload {
   updatedAt: number;
 }
 
-export interface GameChatMessage {
-  id: string;
-  time: string;
-  puuid: string;
-  isSelf: boolean;
-  channel: string;
-  senderName: string;
-  agentName: string | null;
-  teamId: string | null;
-  text: string;
-}
-
 export interface ConnectionStatus {
   connected: boolean;
   riotClientRunning: boolean;
@@ -111,33 +97,31 @@ export interface TableColumnsConfig {
   level: boolean;
 }
 
+export type AppLanguage = 'es' | 'en';
+
 export interface AppSettings {
+  language: AppLanguage;
   featuredWeapon: string;
   shortcut: string;
   overlayOpacity: number;
   discordRpc: boolean;
-  streamerModeProtection: boolean;
-  hideAccountLevels: boolean;
   peakRankAct: boolean;
   shortRanks: boolean;
   autoHideLeaderboard: boolean;
   lastPlayed: boolean;
-  gameChat: boolean;
   columns: TableColumnsConfig;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  language: 'es',
   featuredWeapon: 'Vandal',
   shortcut: 'Alt+V',
   overlayOpacity: 0.88,
   discordRpc: true,
-  streamerModeProtection: true,
-  hideAccountLevels: true,
   peakRankAct: true,
   shortRanks: false,
   autoHideLeaderboard: true,
   lastPlayed: true,
-  gameChat: true,
   columns: {
     skin: true,
     rr: true,

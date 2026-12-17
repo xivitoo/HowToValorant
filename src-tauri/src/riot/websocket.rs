@@ -1,6 +1,6 @@
 use crate::cache::DiskCache;
 use crate::models::{
-    AppSettings, ConnectionStatus, GameChatMessage, GameState, MatchStatePayload, PlayerRow,
+    AppSettings, ConnectionStatus, GameState, MatchStatePayload, PlayerRow,
     PreviouslyPlayedInfo, SavedEncounter, WeaponSkinInfo,
 };
 use crate::riot::client::RiotClient;
@@ -362,16 +362,6 @@ impl MatchEngine {
             .await
             .map_err(|e| e.to_string())?;
 
-        ws_stream
-            .send(Message::Text(
-                "[5, \"OnJsonApiEvent_chat_v6_messages\"]".to_string(),
-            ))
-            .await
-            .map_err(|e| e.to_string())?;
-
-        let mut seen_chat_ids: HashSet<String> = HashSet::new();
-        let mut active_players_chat_meta: HashMap<String, (String, String, bool)> = HashMap::new();
-        let mut ally_party_puuids: HashSet<String> = HashSet::new();
         let mut last_score: (i64, i64) = (-1, -1);
         let mut last_party_state = String::new();
         let mut last_party_size: u32 = 0;
@@ -396,18 +386,6 @@ impl MatchEngine {
                 }
                 _ = self.refresh_notify.notified() => {
                     self.refresh_current_state(current_state).await;
-                    let latest = self.latest_state.read().await;
-                    active_players_chat_meta.clear();
-                    ally_party_puuids.clear();
-                    for p in &latest.players {
-                        active_players_chat_meta.insert(
-                            p.puuid.clone(),
-                            (p.team_id.clone(), p.agent_name.clone(), p.incognito),
-                        );
-                        if p.is_ally_party {
-                            ally_party_puuids.insert(p.puuid.clone());
-                        }
-                    }
                 }
                 msg_opt = ws_stream.next() => {
                     let Some(msg_res) = msg_opt else {
@@ -465,26 +443,12 @@ impl MatchEngine {
                                             self.rank_service.clear_cache().await;
                                             self.stats_service.clear_cache().await;
                                             *self.match_player_cache.write().await = (None, HashMap::new());
-                                            seen_chat_ids.clear();
                                         }
                                         *current_state = next_state.clone();
                                         last_score = score_pair;
                                         last_party_state = decoded.party_state.clone();
                                         last_party_size = decoded.party_size;
                                         self.refresh_current_state(current_state).await;
-
-                                        let latest = self.latest_state.read().await;
-                                        active_players_chat_meta.clear();
-                                        ally_party_puuids.clear();
-                                        for pl in &latest.players {
-                                            active_players_chat_meta.insert(
-                                                pl.puuid.clone(),
-                                                (pl.team_id.clone(), pl.agent_name.clone(), pl.incognito),
-                                            );
-                                            if pl.is_ally_party {
-                                                ally_party_puuids.insert(pl.puuid.clone());
-                                            }
-                                        }
                                     } else if score_changed {
                                         last_score = score_pair;
                                         let mut latest = self.latest_state.write().await;
@@ -507,67 +471,6 @@ impl MatchEngine {
                                     }
                                 }
                             }
-                        }
-                    } else if uri == "/chat/v6/messages" {
-                        let settings = self.settings.read().await.clone();
-                        if !settings.game_chat {
-                            continue;
-                        }
-                        if let Some(messages) = payload
-                            .get("data")
-                            .and_then(|d| d.get("messages"))
-                            .and_then(|m| m.as_array())
-                        {
-                            for msg_obj in messages {
-                                let cid = msg_obj.get("cid").and_then(|c| c.as_str()).unwrap_or("");
-                                let id = msg_obj.get("id").and_then(|i| i.as_str()).unwrap_or("");
-                                if !cid.contains("ares-coregame") || id.is_empty() || seen_chat_ids.contains(id) {
-                                    continue;
-                                }
-                                seen_chat_ids.insert(id.to_string());
-
-                                let puuid = msg_obj.get("puuid").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                                let game_name = msg_obj.get("game_name").and_then(|v| v.as_str()).unwrap_or("");
-                                let game_tag = msg_obj.get("game_tag").and_then(|v| v.as_str()).unwrap_or("");
-                                let body = msg_obj.get("body").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                                let time_str = msg_obj.get("time").and_then(|v| v.as_str()).unwrap_or("").to_string();
-
-                                let channel_token = cid.split('@').next().unwrap_or("").rsplit('-').next().unwrap_or("");
-                                let channel = if channel_token == "blue" { "Team" } else { "All" }.to_string();
-
-                                let meta = active_players_chat_meta.get(&puuid);
-                                let team_id = meta.map(|m| m.0.clone());
-                                let agent_name = meta.map(|m| m.1.clone());
-                                let is_incognito = meta.map(|m| m.2).unwrap_or(false);
-                                let is_self = puuid == self_puuid;
-                                let is_ally_party = ally_party_puuids.contains(&puuid);
-
-                                let sender_name = if is_incognito
-                                    && settings.streamer_mode_protection
-                                    && !is_self
-                                    && !is_ally_party
-                                {
-                                    agent_name.clone().unwrap_or_else(|| "Player".to_string())
-                                } else {
-                                    format!("{game_name}#{game_tag}")
-                                };
-
-                                let _ = self.app.emit(
-                                    "game-chat-message",
-                                    GameChatMessage {
-                                        id: id.to_string(),
-                                        time: time_str,
-                                        puuid,
-                                        is_self,
-                                        channel,
-                                        sender_name,
-                                        agent_name,
-                                        team_id,
-                                        text: body,
-                                    },
-                                );
-                            }
-                        }
                     }
                 }
             }
@@ -933,15 +836,7 @@ impl MatchEngine {
                 .to_string();
 
             let identity = p.get("PlayerIdentity");
-            let incognito = identity
-                .and_then(|i| i.get("Incognito"))
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false);
-            let hide_level = identity
-                .and_then(|i| i.get("HideAccountLevel"))
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false);
-            let raw_level = identity
+            let level = identity
                 .and_then(|i| i.get("AccountLevel"))
                 .and_then(|v| v.as_u64())
                 .map(|n| n as u32);
@@ -971,25 +866,7 @@ impl MatchEngine {
                 .get(&puuid)
                 .cloned()
                 .unwrap_or_else(|| "Player#0000".to_string());
-            let display_name = if incognito
-                && settings.streamer_mode_protection
-                && !is_self
-                && !is_ally_party
-            {
-                if !agent_name.is_empty() {
-                    agent_name.clone()
-                } else {
-                    "Streamer".to_string()
-                }
-            } else {
-                raw_name.clone()
-            };
-
-            let level = if hide_level && settings.hide_account_levels && !is_self && !is_ally_party {
-                None
-            } else {
-                raw_level
-            };
+            let display_name = raw_name.clone();
 
             let extracted = extracted_map.get(&puuid);
             let rdata = extracted.map(|e| e.rank.clone()).unwrap_or_default();
@@ -1062,8 +939,6 @@ impl MatchEngine {
                 puuid,
                 name: raw_name,
                 display_name,
-                incognito,
-                hide_level,
                 is_self,
                 is_ally_party,
                 party_group,

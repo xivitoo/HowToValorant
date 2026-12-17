@@ -41,8 +41,13 @@ async fn get_settings(state: State<'_, AppState>) -> Result<AppSettings, String>
 async fn update_settings(
     app: AppHandle,
     state: State<'_, AppState>,
-    new_settings: AppSettings,
+    mut new_settings: AppSettings,
 ) -> Result<AppSettings, String> {
+    new_settings.overlay_opacity = new_settings.overlay_opacity.clamp(0.5, 1.0);
+    if new_settings.language != "en" && new_settings.language != "es" {
+        new_settings.language = "es".to_string();
+    }
+
     let old_shortcut = state.settings.read().await.shortcut.clone();
     if old_shortcut != new_settings.shortcut {
         let _ = app.global_shortcut().unregister(old_shortcut.as_str());

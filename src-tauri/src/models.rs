@@ -37,8 +37,6 @@ pub struct PlayerRow {
     pub puuid: String,
     pub name: String,
     pub display_name: String,
-    pub incognito: bool,
-    pub hide_level: bool,
     pub is_self: bool,
     pub is_ally_party: bool,
     pub party_group: u8,
@@ -97,20 +95,6 @@ pub struct MatchStatePayload {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct GameChatMessage {
-    pub id: String,
-    pub time: String,
-    pub puuid: String,
-    pub is_self: bool,
-    pub channel: String,
-    pub sender_name: String,
-    pub agent_name: Option<String>,
-    pub team_id: Option<String>,
-    pub text: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct ConnectionStatus {
     pub connected: bool,
     pub riot_client_running: bool,
@@ -152,37 +136,38 @@ impl Default for TableColumnsConfig {
     }
 }
 
+fn default_language() -> String {
+    "es".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
+    #[serde(default = "default_language")]
+    pub language: String,
     pub featured_weapon: String,
     pub shortcut: String,
     pub overlay_opacity: f64,
     pub discord_rpc: bool,
-    pub streamer_mode_protection: bool,
-    pub hide_account_levels: bool,
     pub peak_rank_act: bool,
     pub short_ranks: bool,
     pub auto_hide_leaderboard: bool,
     pub last_played: bool,
-    pub game_chat: bool,
     pub columns: TableColumnsConfig,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
+            language: default_language(),
             featured_weapon: "Vandal".to_string(),
             shortcut: "Alt+V".to_string(),
             overlay_opacity: 0.88,
             discord_rpc: true,
-            streamer_mode_protection: true,
-            hide_account_levels: true,
             peak_rank_act: true,
             short_ranks: false,
             auto_hide_leaderboard: true,
             last_played: true,
-            game_chat: true,
             columns: TableColumnsConfig::default(),
         }
     }
